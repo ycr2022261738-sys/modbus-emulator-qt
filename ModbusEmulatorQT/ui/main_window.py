@@ -38,6 +38,7 @@ class ModbusEmulatorApp(QMainWindow):
         self.last_json_path = ""  # 最后使用的 JSON 路径
         self._pending_json = ""  # 启动前选中的 JSON，启动时自动加载
         self._pending_json_addrs = []  # 启动前选中的 JSON 中的地址列表
+        self._loaded_json_data = None  # 缓存已加载 JSON 的完整数据（所有类型）
 
         # 信号
         self.signals = GUISignals()
@@ -98,6 +99,7 @@ class ModbusEmulatorApp(QMainWindow):
         self.config_panel.btn_start.clicked.connect(self._toggle_simulation)
         self.config_panel.btn_clear_log.clicked.connect(self._clear_log)
         self.config_panel.btn_load_json.clicked.connect(self._load_json)
+        self.config_panel.cb_reg_type.currentIndexChanged.connect(self._on_reg_type_changed)
 
         # 表格双击
         self.register_table.set_double_click_handler(self._on_table_double_click)
@@ -112,6 +114,28 @@ class ModbusEmulatorApp(QMainWindow):
 
     def _on_mode_changed(self):
         self.config_panel.on_mode_changed()
+
+    def _on_reg_type_changed(self):
+        """功能码切换时，如果有已加载的 JSON 数据，刷新表格显示对应类型的寄存器"""
+        if self._loaded_json_data is None:
+            return
+
+        reg_type = self.config_panel.cb_reg_type.currentData()
+        if reg_type in self._loaded_json_data and self._loaded_json_data[reg_type]:
+            raw = self._loaded_json_data[reg_type]
+            numeric_data = {}
+            for k, v in raw.items():
+                try:
+                    numeric_data[int(k)] = v
+                except ValueError:
+                    continue
+            self.register_table.load_from_json_data(numeric_data, reg_type)
+            self.signals.log_msg.emit(
+                f"📊 切换功能码，显示 {len(numeric_data)} 个 {reg_type} 寄存器"
+            )
+        else:
+            self.register_table.load_from_json_data({}, reg_type)
+            self.signals.log_msg.emit(f"⚠️ 已加载的 JSON 中无 '{reg_type}' 类型数据")
 
     def _clear_log(self):
         self.txt_log.clear()
@@ -176,11 +200,13 @@ class ModbusEmulatorApp(QMainWindow):
             QMessageBox.warning(self, "加载失败", f"读取 JSON 文件时出错:\n{str(e)}")
             return
 
-        # 根据 JSON 文件中的顶层键自动选择功能码（寄存器类型）
+        # 缓存完整 JSON 数据，供功能码切换时使用
+        self._loaded_json_data = json_data
+
+        # 找到第一个有数据的类型，切换到对应的功能码并显示
         reg_type = self.config_panel.cb_reg_type.currentData()
         for key in ("coils", "discrete_inputs", "holding_registers", "input_registers"):
             if key in json_data and json_data[key]:
-                # 找到有数据的键，切换到对应的功能码
                 idx = self.config_panel.cb_reg_type.findData(key)
                 if idx >= 0:
                     self.config_panel.cb_reg_type.setCurrentIndex(idx)
@@ -188,8 +214,8 @@ class ModbusEmulatorApp(QMainWindow):
                     break
 
         # 映射到表格显示（即使模拟器未运行也能立即显示）
-        if reg_type in json_data:
-            raw = json_data[reg_type]  # 键为字符串
+        if reg_type in json_data and json_data[reg_type]:
+            raw = json_data[reg_type]
             numeric_data = {}
             for k, v in raw.items():
                 try:
@@ -198,7 +224,7 @@ class ModbusEmulatorApp(QMainWindow):
                     continue
             self.register_table.load_from_json_data(numeric_data, reg_type)
             self.signals.log_msg.emit(
-                f"📊 已从 JSON 加载 {len(numeric_data)} 个 {reg_type} 寄存器到表格"
+                f"📊 已从 JSON 加载 {len(numeric_data)} 个 {reg_type} 寄存器到表格，可切换功能码查看其他类型"
             )
         else:
             self.signals.log_msg.emit(

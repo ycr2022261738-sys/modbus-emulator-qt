@@ -168,11 +168,23 @@ class RegisterTable(QGroupBox):
 
     def load_from_json_data(self, data: dict, reg_type: str):
         """从 JSON 数据加载寄存器到表格（即使模拟器未运行也可显示）"""
+        reg_name = {
+            "coils": "线圈",
+            "discrete_inputs": "离散输入",
+            "holding_registers": "保持寄存器",
+            "input_registers": "输入寄存器",
+        }.get(reg_type, reg_type)
+
         if not data:
+            self.setTitle(f"{reg_name} - 无数据")
+            self.display_addresses = []
+            self.dynamic_added_addrs.clear()
+            self.table.setRowCount(0)
             return
         sorted_addrs = sorted(data.keys())
         self.display_addresses = sorted_addrs
         self.dynamic_added_addrs.clear()
+        self.setTitle(f"{reg_name} - 双击修改")
         self.table.setRowCount(len(sorted_addrs))
         for row, addr in enumerate(sorted_addrs):
             item_addr = QTableWidgetItem(str(addr))
