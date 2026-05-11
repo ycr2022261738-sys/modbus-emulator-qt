@@ -136,3 +136,13 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+
+# 日志文件
+logs/
+*.log
+
+# vscode相关文件
+*.vscode/
+
+/config.json

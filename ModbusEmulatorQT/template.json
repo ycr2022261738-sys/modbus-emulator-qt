@@ -1,0 +1,16 @@
+﻿{
+    "coils": {
+    },
+    "discrete_inputs": {
+    },
+    "holding_registers": {
+        "0": 0,
+        "1": 1,
+        "2": 2,
+        "3": 3
+    },
+    "input_registers": {
+        "4": 4,
+        "10": 10
+    }
+}
