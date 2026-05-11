@@ -35,6 +35,7 @@ class RegisterTable(QGroupBox):
         self._reg_type = "holding_registers"  # 当前显示的寄存器类型
         self._slave_id = 1  # 当前显示的从站 ID
         self._on_byte_order_changed = None  # 回调：字节序变更后刷新表格
+        self._json_value_types = {}  # JSON 加载时检测的值类型
         self._init_ui()
 
     def _init_ui(self):
@@ -166,6 +167,18 @@ class RegisterTable(QGroupBox):
                         val = val16
                     self.table.item(row, 1).setText(str(val))
 
+    @staticmethod
+    def _detect_value_type(val):
+        """根据数值自动检测寄存器类型"""
+        if isinstance(val, float):
+            return "32bit_float_head"
+        val = int(val)
+        if val < -32768:
+            return "32bit_int_head"
+        if val > 65535:
+            return "32bit_uint_head"
+        return "16bit_uint"
+
     def load_from_json_data(self, data: dict, reg_type: str):
         """从 JSON 数据加载寄存器到表格（即使模拟器未运行也可显示）"""
         reg_name = {
@@ -179,20 +192,60 @@ class RegisterTable(QGroupBox):
             self.setTitle(f"{reg_name} - 无数据")
             self.display_addresses = []
             self.dynamic_added_addrs.clear()
+            self._json_value_types = {}
             self.table.setRowCount(0)
             return
-        sorted_addrs = sorted(data.keys())
-        self.display_addresses = sorted_addrs
-        self.dynamic_added_addrs.clear()
-        self.setTitle(f"{reg_name} - 双击修改")
-        self.table.setRowCount(len(sorted_addrs))
-        for row, addr in enumerate(sorted_addrs):
-            item_addr = QTableWidgetItem(str(addr))
-            item_addr.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 0, item_addr)
-            item_val = QTableWidgetItem(str(data[addr]))
-            item_val.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 1, item_val)
+
+        self._json_value_types = {}
+
+        # 对于寄存器类型（非开关量），检测值类型并展开 32 位占位
+        if reg_type in ("holding_registers", "input_registers"):
+            rows = []  # [(addr, display_value)]
+            sorted_addrs = sorted(data.keys())
+            for addr in sorted_addrs:
+                val = data[addr]
+                v_type = self._detect_value_type(val)
+                self._json_value_types[addr] = v_type
+                if v_type == "16bit_uint":
+                    rows.append((addr, str(int(val))))
+                else:
+                    # 32 位：显示 head 行，自动插入 tail 占位行
+                    if "float" in v_type:
+                        display_val = str(float(val))
+                    else:
+                        display_val = str(int(val))
+                    rows.append((addr, display_val))
+                    # 检查 addr+1 是否已存在于数据中，不存在则插入占位
+                    if (addr + 1) not in data:
+                        self._json_value_types[addr + 1] = "32bit_tail"
+                        rows.append((addr + 1, "-"))
+
+            sorted_rows = sorted(rows, key=lambda r: r[0])
+            self.display_addresses = [r[0] for r in sorted_rows]
+            self.dynamic_added_addrs.clear()
+            self.setTitle(f"{reg_name} - 双击修改")
+            self.table.setRowCount(len(sorted_rows))
+            for row, (addr, display_val) in enumerate(sorted_rows):
+                item_addr = QTableWidgetItem(str(addr))
+                item_addr.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row, 0, item_addr)
+                item_val = QTableWidgetItem(display_val)
+                item_val.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row, 1, item_val)
+        else:
+            # 线圈 / 离散输入：直接显示
+            sorted_addrs = sorted(data.keys())
+            self.display_addresses = sorted_addrs
+            self.dynamic_added_addrs.clear()
+            self.setTitle(f"{reg_name} - 双击修改")
+            self.table.setRowCount(len(sorted_addrs))
+            for row, addr in enumerate(sorted_addrs):
+                item_addr = QTableWidgetItem(str(addr))
+                item_addr.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row, 0, item_addr)
+                item_val = QTableWidgetItem(str(data[addr]))
+                item_val.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row, 1, item_val)
 
     def clear_values(self):
         """清空表格值为 '-' (模拟器停止时)"""

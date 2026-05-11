@@ -175,6 +175,34 @@ class ModbusSlaveRegisterPool:
 class RegisterLoader:
     """从 JSON 文件加载寄存器初值"""
 
+    @staticmethod
+    def _detect_value_type(val):
+        """根据数值自动检测寄存器类型"""
+        if isinstance(val, float):
+            return "32bit_float_head"
+        val = int(val)
+        if val < -32768:
+            return "32bit_int_head"
+        if val > 65535:
+            return "32bit_uint_head"
+        return "16bit_uint"
+
+    @staticmethod
+    def _load_registers_with_type(pool, reg_data, reg_type):
+        """加载寄存器数据，自动检测 16 位/32 位类型"""
+        target_list = getattr(pool, reg_type)
+        for addr, val in reg_data.items():
+            addr_int = int(addr)
+            if addr_int < 0 or addr_int >= len(target_list):
+                raise ValueError(
+                    f"地址 {addr_int} 无效（范围 0~{len(target_list)-1}）"
+                )
+            v_type = RegisterLoader._detect_value_type(val)
+            if v_type == "16bit_uint":
+                pool.write_single_register(addr_int, int(val), v_type, reg_type)
+            else:
+                pool.write_single_register32(addr_int, val, v_type, reg_type)
+
     def load_json(self, filepath, pool: ModbusSlaveRegisterPool):
         with open(filepath, "r", encoding="utf-8-sig") as f:
             data = json.load(f)
@@ -196,21 +224,9 @@ class RegisterLoader:
                     )
                 pool.discrete_inputs[addr_int] = int(val)
         if "holding_registers" in data:
-            for addr, val in data["holding_registers"].items():
-                addr_int = int(addr)
-                if addr_int < 0 or addr_int >= len(pool.holding_registers):
-                    raise ValueError(
-                        f"保持寄存器地址 {addr_int} 无效（范围 0~{len(pool.holding_registers)-1}）"
-                    )
-                pool.holding_registers[addr_int] = int(val)
+            self._load_registers_with_type(pool, data["holding_registers"], "holding_registers")
         if "input_registers" in data:
-            for addr, val in data["input_registers"].items():
-                addr_int = int(addr)
-                if addr_int < 0 or addr_int >= len(pool.input_registers):
-                    raise ValueError(
-                        f"输入寄存器地址 {addr_int} 无效（范围 0~{len(pool.input_registers)-1}）"
-                    )
-                pool.input_registers[addr_int] = int(val)
+            self._load_registers_with_type(pool, data["input_registers"], "input_registers")
 
         # 如果 JSON 中指定了字节序，则加载
         if "byte_orders" in data:
