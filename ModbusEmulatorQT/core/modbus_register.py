@@ -332,12 +332,12 @@ class RegisterLoader:
 
                 if reg_type in ("holding_registers", "input_registers"):
                     v_type = pool.value_types.get(addr, "")
-                    if v_type.endswith("_head"):
+                    if v_type == "32bit_tail":
+                        continue  # 跳过 tail，加载时由 head 自动还原
+                    elif v_type.endswith("_head"):
                         updated[addr_str] = pool.read_single_register32(
                             addr, v_type, reg_type
                         )
-                    elif v_type == "32bit_tail":
-                        updated[addr_str] = target[addr]
                     else:
                         updated[addr_str] = target[addr]
                 else:
