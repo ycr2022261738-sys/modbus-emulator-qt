@@ -294,3 +294,46 @@ class RegisterLoader:
             return self.load_json(filepath, pool)
         else:
             raise ValueError("只支持 .json 文件")
+
+    @staticmethod
+    def save_json(filepath, pool: ModbusSlaveRegisterPool, cached_json=None):
+        """保存寄存器到 JSON：保持原始结构不变，只更新已有地址的值
+        cached_json: 原始 JSON 数据，以此为模板，仅更新其中已有地址对应的值
+        """
+        if not cached_json:
+            return
+
+        data = {}
+        for reg_type in ("coils", "discrete_inputs", "holding_registers", "input_registers"):
+            if reg_type not in cached_json:
+                data[reg_type] = {}
+                continue
+
+            original = cached_json[reg_type]
+            updated = {}
+            target_list = getattr(pool, reg_type)
+
+            for addr_str, old_val in original.items():
+                addr = int(addr_str)
+                if addr < 0 or addr >= len(target_list):
+                    updated[addr_str] = old_val
+                    continue
+
+                if reg_type in ("holding_registers", "input_registers"):
+                    v_type = pool.value_types.get(addr, "")
+                    if v_type.endswith("_head"):
+                        updated[addr_str] = pool.read_single_register32(addr, v_type, reg_type)
+                    elif v_type == "32bit_tail":
+                        updated[addr_str] = target_list[addr]
+                    else:
+                        updated[addr_str] = target_list[addr]
+                else:
+                    updated[addr_str] = target_list[addr]
+
+            data[reg_type] = updated
+
+        if "byte_orders" in cached_json:
+            data["byte_orders"] = cached_json["byte_orders"]
+
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)

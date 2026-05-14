@@ -120,7 +120,11 @@ class ModbusEmulatorApp(QMainWindow):
         self.config_panel.on_mode_changed()
 
     def _on_reg_type_changed(self):
-        """功能码切换时，如果有已加载的 JSON 数据，刷新表格显示对应类型的寄存器"""
+        """功能码切换时刷新表格：运行中从寄存器池读取，否则从缓存 JSON 读取"""
+        if self.is_running and self.sim:
+            self._update_table()
+            return
+
         if self._loaded_json_data is None:
             return
 
@@ -360,6 +364,9 @@ class ModbusEmulatorApp(QMainWindow):
                 )
 
     def _stop_simulation(self):
+        # 停止前保存当前寄存器状态到导入的 JSON 文件
+        if self.sim and self.last_json_path:
+            self._save_registers_to_json()
         if self.sim:
             self.sim.stop()
         self.is_running = False
@@ -367,6 +374,19 @@ class ModbusEmulatorApp(QMainWindow):
         self.config_panel.lock_controls(False)
         self.timer.stop()
         self.register_table.clear_values()
+
+    def _save_registers_to_json(self):
+        """将所有类型寄存器的当前状态保存到导入的 JSON 文件"""
+        port_key = self._get_port_key()
+        slave_id = self._get_slave_id()
+        pool = self.sim.slave_pools.get((port_key, slave_id))
+        if not pool:
+            return
+        try:
+            RegisterLoader.save_json(self.last_json_path, pool, self._loaded_json_data)
+            self.signals.log_msg.emit(f"💾 寄存器状态已保存: {self.last_json_path}")
+        except Exception as e:
+            self.signals.log_msg.emit(f"⚠️ 保存寄存器失败: {e}")
 
     # ---------- 工具方法 ----------
     def _get_port_key(self):
@@ -382,5 +402,7 @@ class ModbusEmulatorApp(QMainWindow):
 
     def closeEvent(self, event):
         if self.is_running and self.sim:
+            if self.last_json_path:
+                self._save_registers_to_json()
             self.sim.stop()
         event.accept()

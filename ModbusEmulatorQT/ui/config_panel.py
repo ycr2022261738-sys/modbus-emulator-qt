@@ -179,7 +179,6 @@ class ConfigPanel(QGroupBox):
         self.cb_mode.setEnabled(not locked)
         self.cb_port.setEnabled(not locked)
         self.le_ip.setEnabled(not locked)
-        self.cb_reg_type.setEnabled(not locked)
         self.cb_baud.setEnabled(not locked)
         self.le_tcp_port.setEnabled(not locked)
         self.cb_parity.setEnabled(not locked)
