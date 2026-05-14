@@ -44,6 +44,7 @@ class ModbusEmulatorApp(QMainWindow):
         # 信号
         self.signals = GUISignals()
         self.signals.log_msg.connect(self._append_log)
+        self.signals.register_updated.connect(self._update_table)
 
         # 定时器
         self.timer = QTimer(self)
