@@ -26,6 +26,32 @@ class ModbusSlaveRegisterPool:
         # key: head 地址, value: "ABCD" | "CDAB" | "BADC" | "DCBA"
         self.byte_orders = {}
 
+    # ---------- 地址/数量校验 ----------
+    def validate_read(self, addr, qty, reg_type):
+        """校验读操作的地址和数量，返回 None 表示合法，否则返回 Modbus 异常码"""
+        pool = getattr(self, reg_type)
+        if qty < 1 or qty > 0x7D:
+            return 0x03  # Illegal Data Value
+        if addr < 0 or addr + qty > len(pool):
+            return 0x02  # Illegal Data Address
+        return None
+
+    def validate_write_single(self, addr, reg_type):
+        """校验单写操作的地址，返回 None 表示合法，否则返回 Modbus 异常码"""
+        pool = getattr(self, reg_type)
+        if addr < 0 or addr >= len(pool):
+            return 0x02  # Illegal Data Address
+        return None
+
+    def validate_write_multiple(self, addr, qty, reg_type):
+        """校验多写操作的地址和数量，返回 None 表示合法，否则返回 Modbus 异常码"""
+        pool = getattr(self, reg_type)
+        if qty < 1 or qty > 0x7B:
+            return 0x03  # Illegal Data Value
+        if addr < 0 or addr + qty > len(pool):
+            return 0x02  # Illegal Data Address
+        return None
+
     # ---------- 读写方法 ----------
     def read_coils(self, addr, qty):
         return self.coils[addr : addr + qty]

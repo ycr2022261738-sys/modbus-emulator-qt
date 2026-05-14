@@ -101,10 +101,16 @@ class ModbusSlaveResponder:
         return None
 
     def _resp_read_coils(self, req):
+        err = self.pool.validate_read(req["addr"], req["qty"], "coils")
+        if err is not None:
+            return self._build_exception(req["slave"], 1, err)
         bits = self.pool.read_coils(req["addr"], req["qty"])
         return self._pack_bits_response(req["slave"], 1, bits)
 
     def _resp_read_discrete(self, req):
+        err = self.pool.validate_read(req["addr"], req["qty"], "discrete_inputs")
+        if err is not None:
+            return self._build_exception(req["slave"], 2, err)
         bits = self.pool.read_discrete_inputs(req["addr"], req["qty"])
         return self._pack_bits_response(req["slave"], 2, bits)
 
@@ -118,10 +124,16 @@ class ModbusSlaveResponder:
         return self._append_crc(frame)
 
     def _resp_read_holding(self, req):
+        err = self.pool.validate_read(req["addr"], req["qty"], "holding_registers")
+        if err is not None:
+            return self._build_exception(req["slave"], 3, err)
         regs = self.pool.read_holding_registers(req["addr"], req["qty"])
         return self._pack_regs_response(req["slave"], 3, regs)
 
     def _resp_read_input(self, req):
+        err = self.pool.validate_read(req["addr"], req["qty"], "input_registers")
+        if err is not None:
+            return self._build_exception(req["slave"], 4, err)
         regs = self.pool.read_input_registers(req["addr"], req["qty"])
         return self._pack_regs_response(req["slave"], 4, regs)
 
@@ -132,6 +144,9 @@ class ModbusSlaveResponder:
         return self._append_crc(frame)
 
     def _resp_write_single_coil(self, req):
+        err = self.pool.validate_write_single(req["addr"], "coils")
+        if err is not None:
+            return self._build_exception(req["slave"], 5, err)
         self.pool.write_single_coil(req["addr"], req["value"])
         if self.on_write:
             self.on_write()
@@ -148,6 +163,9 @@ class ModbusSlaveResponder:
         return self._append_crc(frame)
 
     def _resp_write_single_register(self, req):
+        err = self.pool.validate_write_single(req["addr"], "holding_registers")
+        if err is not None:
+            return self._build_exception(req["slave"], 6, err)
         self.pool.write_single_register(req["addr"], req["value"])
         if self.on_write:
             self.on_write()
@@ -164,6 +182,9 @@ class ModbusSlaveResponder:
         return self._append_crc(frame)
 
     def _resp_write_multi_coils(self, req):
+        err = self.pool.validate_write_multiple(req["addr"], req["qty"], "coils")
+        if err is not None:
+            return self._build_exception(req["slave"], 15, err)
         bits = [(req["raw_bytes"][i // 8] >> (i % 8)) & 1 for i in range(req["qty"])]
         self.pool.write_multiple_coils(req["addr"], bits)
         if self.on_write:
@@ -181,6 +202,9 @@ class ModbusSlaveResponder:
         return self._append_crc(frame)
 
     def _resp_write_multi_registers(self, req):
+        err = self.pool.validate_write_multiple(req["addr"], req["qty"], "holding_registers")
+        if err is not None:
+            return self._build_exception(req["slave"], 16, err)
         self.pool.write_multiple_registers(req["addr"], req["values"])
         if self.on_write:
             self.on_write()
@@ -200,3 +224,8 @@ class ModbusSlaveResponder:
     def _append_crc(self, frame: bytearray):
         frame += self.crc_tool.ModbusCRC(bytes(frame)).to_bytes(2, "little")
         return bytes(frame)
+
+    def _build_exception(self, slave, func, exception_code):
+        """构建 RTU 异常帧: [slave, func|0x80, exception_code, CRC]"""
+        frame = bytearray([slave, func | 0x80, exception_code])
+        return self._append_crc(frame)
