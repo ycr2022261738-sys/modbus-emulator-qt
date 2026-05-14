@@ -120,16 +120,11 @@ class ModbusEmulatorApp(QMainWindow):
         self.config_panel.on_mode_changed()
 
     def _on_reg_type_changed(self):
-        """功能码切换时刷新表格：运行中从寄存器池读取，否则从缓存 JSON 读取"""
-        if self.is_running and self.sim:
-            self._update_table()
-            return
-
-        if self._loaded_json_data is None:
-            return
-
+        """功能码切换时刷新表格：重新加载地址列表，再从池中更新值"""
         reg_type = self.config_panel.cb_reg_type.currentData()
-        if reg_type in self._loaded_json_data and self._loaded_json_data[reg_type]:
+
+        # 从缓存 JSON 获取该类型的地址列表并重新加载表格行
+        if self._loaded_json_data and reg_type in self._loaded_json_data:
             raw = self._loaded_json_data[reg_type]
             numeric_data = {}
             for k, v in raw.items():
@@ -138,12 +133,12 @@ class ModbusEmulatorApp(QMainWindow):
                 except ValueError:
                     continue
             self.register_table.load_from_json_data(numeric_data, reg_type)
-            self.signals.log_msg.emit(
-                f"📊 切换功能码，显示 {len(numeric_data)} 个 {reg_type} 寄存器"
-            )
         else:
             self.register_table.load_from_json_data({}, reg_type)
-            self.signals.log_msg.emit(f"⚠️ 已加载的 JSON 中无 '{reg_type}' 类型数据")
+
+        # 运行中则从寄存器池刷新值
+        if self.is_running and self.sim:
+            self._update_table()
 
     def _clear_log(self):
         self.txt_log.clear()

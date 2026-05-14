@@ -246,9 +246,7 @@ class RegisterLoader:
         for addr, val in reg_data.items():
             addr_int = int(addr)
             if addr_int < 0 or addr_int >= len(target_list):
-                raise ValueError(
-                    f"地址 {addr_int} 无效（范围 0~{len(target_list)-1}）"
-                )
+                raise ValueError(f"地址 {addr_int} 无效（范围 0~{len(target_list)-1}）")
             v_type = RegisterLoader._detect_value_type(val)
             if v_type == "16bit_uint":
                 pool.write_single_register(addr_int, int(val), v_type, reg_type)
@@ -276,9 +274,13 @@ class RegisterLoader:
                     )
                 pool.discrete_inputs[addr_int] = int(val)
         if "holding_registers" in data:
-            self._load_registers_with_type(pool, data["holding_registers"], "holding_registers")
+            self._load_registers_with_type(
+                pool, data["holding_registers"], "holding_registers"
+            )
         if "input_registers" in data:
-            self._load_registers_with_type(pool, data["input_registers"], "input_registers")
+            self._load_registers_with_type(
+                pool, data["input_registers"], "input_registers"
+            )
 
         # 如果 JSON 中指定了字节序，则加载
         if "byte_orders" in data:
@@ -304,7 +306,12 @@ class RegisterLoader:
             return
 
         data = {}
-        for reg_type in ("coils", "discrete_inputs", "holding_registers", "input_registers"):
+        for reg_type in (
+            "coils",
+            "discrete_inputs",
+            "holding_registers",
+            "input_registers",
+        ):
             if reg_type not in cached_json:
                 data[reg_type] = {}
                 continue
@@ -322,7 +329,9 @@ class RegisterLoader:
                 if reg_type in ("holding_registers", "input_registers"):
                     v_type = pool.value_types.get(addr, "")
                     if v_type.endswith("_head"):
-                        updated[addr_str] = pool.read_single_register32(addr, v_type, reg_type)
+                        updated[addr_str] = pool.read_single_register32(
+                            addr, v_type, reg_type
+                        )
                     elif v_type == "32bit_tail":
                         updated[addr_str] = target_list[addr]
                     else:
@@ -336,4 +345,4 @@ class RegisterLoader:
             data["byte_orders"] = cached_json["byte_orders"]
 
         with open(filepath, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+            json.dump(data, f, ensure_ascii=False, indent=4)
