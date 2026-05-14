@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import socket as _socket
 
@@ -30,7 +31,7 @@ class ModbusEmulatorApp(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Modbus 从站模拟器工具 (基于 PyQt5)")
+        self.setWindowTitle("Modbus 从站模拟器工具 (基于 PyQt5) V2.1.1")
         self.resize(900, 600)
 
         self.sim = None
@@ -99,7 +100,9 @@ class ModbusEmulatorApp(QMainWindow):
         self.config_panel.btn_start.clicked.connect(self._toggle_simulation)
         self.config_panel.btn_clear_log.clicked.connect(self._clear_log)
         self.config_panel.btn_load_json.clicked.connect(self._load_json)
-        self.config_panel.cb_reg_type.currentIndexChanged.connect(self._on_reg_type_changed)
+        self.config_panel.cb_reg_type.currentIndexChanged.connect(
+            self._on_reg_type_changed
+        )
 
         # 表格双击
         self.register_table.set_double_click_handler(self._on_table_double_click)
@@ -181,8 +184,11 @@ class ModbusEmulatorApp(QMainWindow):
     # ---------- JSON 加载 ----------
     def _load_json(self):
         """弹出文件对话框选择 JSON 文件，加载到所有从站寄存器，并立即映射到表格"""
-        # 默认打开程序所在文件夹（项目根目录）
-        default_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # 默认打开程序所在文件夹（兼容 PyInstaller 打包）
+        if getattr(sys, 'frozen', False):
+            default_dir = os.path.dirname(sys.executable)
+        else:
+            default_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         filepath, _ = QFileDialog.getOpenFileName(
             self,
             "选择 Modbus 寄存器 JSON 文件",
