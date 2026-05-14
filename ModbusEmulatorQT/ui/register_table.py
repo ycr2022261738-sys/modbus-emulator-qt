@@ -147,25 +147,28 @@ class RegisterTable(QGroupBox):
             addr_str = self.table.item(row, 0).text()
             addr = int(addr_str)
 
-            if reg_type in ("coils", "discrete_inputs"):
-                val = target_list[addr]
-                self.table.item(row, 1).setText(str(val))
-            else:
-                v_type = pool.value_types.get(addr, "16bit_uint")
-                if v_type.endswith("_head"):
-                    # 使用寄存器池中存储的字节序
-                    byte_order = pool.get_byte_order(addr)
-                    val = pool.read_single_register32(addr, v_type, reg_type, byte_order)
+            try:
+                if reg_type in ("coils", "discrete_inputs"):
+                    val = target_list[addr]
                     self.table.item(row, 1).setText(str(val))
-                elif v_type == "32bit_tail":
-                    self.table.item(row, 1).setText("-")
                 else:
-                    val16 = target_list[addr]
-                    if v_type == "16bit_int":
-                        val = struct.unpack(">h", struct.pack(">H", val16))[0]
+                    v_type = pool.value_types.get(addr, "16bit_uint")
+                    if v_type.endswith("_head"):
+                        # 使用寄存器池中存储的字节序
+                        byte_order = pool.get_byte_order(addr)
+                        val = pool.read_single_register32(addr, v_type, reg_type, byte_order)
+                        self.table.item(row, 1).setText(str(val))
+                    elif v_type == "32bit_tail":
+                        self.table.item(row, 1).setText("-")
                     else:
-                        val = val16
-                    self.table.item(row, 1).setText(str(val))
+                        val16 = target_list[addr]
+                        if v_type == "16bit_int":
+                            val = struct.unpack(">h", struct.pack(">H", val16))[0]
+                        else:
+                            val = val16
+                        self.table.item(row, 1).setText(str(val))
+            except IndexError:
+                self.table.item(row, 1).setText("ERR")
 
     @staticmethod
     def _detect_value_type(val):
@@ -379,6 +382,6 @@ class RegisterTable(QGroupBox):
 
             return True
 
-        except ValueError as e:
+        except (ValueError, IndexError) as e:
             QMessageBox.warning(self, "输入错误", f"输入格式不正确或越界！\n{e}")
             return False

@@ -57,11 +57,19 @@ class ModbusSlaveRegisterPool:
         return self.coils[addr : addr + qty]
 
     def write_single_coil(self, addr, value):
-        self.coils[addr] = 1 if value else 0
+        try:
+            self.coils[addr] = 1 if value else 0
+        except IndexError:
+            raise IndexError(f"线圈地址 {addr} 超出范围（0~{len(self.coils)-1}）")
 
     def write_multiple_coils(self, addr, values):
-        for i, v in enumerate(values):
-            self.coils[addr + i] = 1 if v else 0
+        try:
+            for i, v in enumerate(values):
+                self.coils[addr + i] = 1 if v else 0
+        except IndexError:
+            raise IndexError(
+                f"线圈批量写入地址 {addr}~{addr+len(values)-1} 超出范围（0~{len(self.coils)-1}）"
+            )
 
     def read_discrete_inputs(self, addr, qty):
         return self.discrete_inputs[addr : addr + qty]
@@ -96,15 +104,23 @@ class ModbusSlaveRegisterPool:
             val16 = value & 0xFFFF
 
         self._clear_32bit_binding(addr)
-        target_list[addr] = val16
+        try:
+            target_list[addr] = val16
+        except IndexError:
+            raise IndexError(f"寄存器地址 {addr} 超出范围（0~{len(target_list)-1}）")
         self.value_types[addr] = v_type
 
     def write_multiple_registers(self, addr, values):
         """主站批量写入时，按最基础的无符号 16 位处理并解除所有旧绑定"""
-        for i, v in enumerate(values):
-            curr_addr = addr + i
-            self._clear_32bit_binding(curr_addr)
-            self.holding_registers[curr_addr] = v & 0xFFFF
+        try:
+            for i, v in enumerate(values):
+                curr_addr = addr + i
+                self._clear_32bit_binding(curr_addr)
+                self.holding_registers[curr_addr] = v & 0xFFFF
+        except IndexError:
+            raise IndexError(
+                f"保持寄存器批量写入地址 {addr}~{addr+len(values)-1} 超出范围（0~{len(self.holding_registers)-1}）"
+            )
 
     # ---------- 获取 32 位寄存器当前的字节序 ----------
     def get_byte_order(self, addr, default="ABCD"):
@@ -152,8 +168,13 @@ class ModbusSlaveRegisterPool:
         self._clear_32bit_binding(addr)
         self._clear_32bit_binding(addr + 1)
 
-        target_list[addr] = high
-        target_list[addr + 1] = low
+        try:
+            target_list[addr] = high
+            target_list[addr + 1] = low
+        except IndexError:
+            raise IndexError(
+                f"32位寄存器地址 {addr}~{addr+1} 超出范围（0~{len(target_list)-1}）"
+            )
 
         self.value_types[addr] = v_type
         self.value_types[addr + 1] = "32bit_tail"
@@ -171,8 +192,13 @@ class ModbusSlaveRegisterPool:
         若 byte_order 为 None，则自动从 self.byte_orders 中获取
         """
         target_list = getattr(self, reg_type)
-        reg1 = target_list[addr]
-        reg2 = target_list[addr + 1]
+        try:
+            reg1 = target_list[addr]
+            reg2 = target_list[addr + 1]
+        except IndexError:
+            raise IndexError(
+                f"32位寄存器地址 {addr}~{addr+1} 超出范围（0~{len(target_list)-1}）"
+            )
 
         b = [(reg1 >> 8) & 0xFF, reg1 & 0xFF, (reg2 >> 8) & 0xFF, reg2 & 0xFF]
 
