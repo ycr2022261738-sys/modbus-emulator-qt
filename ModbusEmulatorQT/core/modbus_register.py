@@ -2,6 +2,36 @@ import json
 import struct
 
 
+class SparseRegisters:
+    """按需分配的寄存器存储，内部用 dict 只存储非零值，对外保持 list-like 接口"""
+
+    def __init__(self, capacity=65535):
+        self._data = {}
+        self._capacity = capacity
+
+    def __len__(self):
+        return self._capacity
+
+    def __getitem__(self, addr):
+        if addr < 0 or addr >= self._capacity:
+            raise IndexError(f"地址 {addr} 超出范围（0~{self._capacity-1}）")
+        return self._data.get(addr, 0)
+
+    def __setitem__(self, addr, value):
+        if addr < 0 or addr >= self._capacity:
+            raise IndexError(f"地址 {addr} 超出范围（0~{self._capacity-1}）")
+        if value:
+            self._data[addr] = value
+        else:
+            self._data.pop(addr, None)
+
+    def slice(self, addr, qty):
+        """范围读取，返回 list[int]"""
+        if addr < 0 or addr + qty > self._capacity:
+            raise IndexError(f"地址 {addr}~{addr+qty-1} 超出范围（0~{self._capacity-1}）")
+        return [self._data.get(a, 0) for a in range(addr, addr + qty)]
+
+
 class ModbusSlaveRegisterPool:
     """寄存器池，管理线圈、离散输入、保持寄存器、输入寄存器"""
 
@@ -12,10 +42,10 @@ class ModbusSlaveRegisterPool:
         holding_count=65535,
         input_count=65535,
     ):
-        self.coils = [0] * coil_count
-        self.discrete_inputs = [0] * discrete_count
-        self.holding_registers = [0] * holding_count
-        self.input_registers = [0] * input_count
+        self.coils = SparseRegisters(coil_count)
+        self.discrete_inputs = SparseRegisters(discrete_count)
+        self.holding_registers = SparseRegisters(holding_count)
+        self.input_registers = SparseRegisters(input_count)
 
         # 记录具体的数据类型
         # '16bit_uint', '16bit_int', '32bit_uint_head', '32bit_int_head',
@@ -54,31 +84,23 @@ class ModbusSlaveRegisterPool:
 
     # ---------- 读写方法 ----------
     def read_coils(self, addr, qty):
-        return self.coils[addr : addr + qty]
+        return self.coils.slice(addr, qty)
 
     def write_single_coil(self, addr, value):
-        try:
-            self.coils[addr] = 1 if value else 0
-        except IndexError:
-            raise IndexError(f"线圈地址 {addr} 超出范围（0~{len(self.coils)-1}）")
+        self.coils[addr] = 1 if value else 0
 
     def write_multiple_coils(self, addr, values):
-        try:
-            for i, v in enumerate(values):
-                self.coils[addr + i] = 1 if v else 0
-        except IndexError:
-            raise IndexError(
-                f"线圈批量写入地址 {addr}~{addr+len(values)-1} 超出范围（0~{len(self.coils)-1}）"
-            )
+        for i, v in enumerate(values):
+            self.coils[addr + i] = 1 if v else 0
 
     def read_discrete_inputs(self, addr, qty):
-        return self.discrete_inputs[addr : addr + qty]
+        return self.discrete_inputs.slice(addr, qty)
 
     def read_holding_registers(self, addr, qty):
-        return self.holding_registers[addr : addr + qty]
+        return self.holding_registers.slice(addr, qty)
 
     def read_input_registers(self, addr, qty):
-        return self.input_registers[addr : addr + qty]
+        return self.input_registers.slice(addr, qty)
 
     # ---------- 内部辅助 ----------
     def _clear_32bit_binding(self, addr):
@@ -104,23 +126,15 @@ class ModbusSlaveRegisterPool:
             val16 = value & 0xFFFF
 
         self._clear_32bit_binding(addr)
-        try:
-            target_list[addr] = val16
-        except IndexError:
-            raise IndexError(f"寄存器地址 {addr} 超出范围（0~{len(target_list)-1}）")
+        target_list[addr] = val16
         self.value_types[addr] = v_type
 
     def write_multiple_registers(self, addr, values):
         """主站批量写入时，按最基础的无符号 16 位处理并解除所有旧绑定"""
-        try:
-            for i, v in enumerate(values):
-                curr_addr = addr + i
-                self._clear_32bit_binding(curr_addr)
-                self.holding_registers[curr_addr] = v & 0xFFFF
-        except IndexError:
-            raise IndexError(
-                f"保持寄存器批量写入地址 {addr}~{addr+len(values)-1} 超出范围（0~{len(self.holding_registers)-1}）"
-            )
+        for i, v in enumerate(values):
+            curr_addr = addr + i
+            self._clear_32bit_binding(curr_addr)
+            self.holding_registers[curr_addr] = v & 0xFFFF
 
     # ---------- 获取 32 位寄存器当前的字节序 ----------
     def get_byte_order(self, addr, default="ABCD"):
@@ -168,13 +182,8 @@ class ModbusSlaveRegisterPool:
         self._clear_32bit_binding(addr)
         self._clear_32bit_binding(addr + 1)
 
-        try:
-            target_list[addr] = high
-            target_list[addr + 1] = low
-        except IndexError:
-            raise IndexError(
-                f"32位寄存器地址 {addr}~{addr+1} 超出范围（0~{len(target_list)-1}）"
-            )
+        target_list[addr] = high
+        target_list[addr + 1] = low
 
         self.value_types[addr] = v_type
         self.value_types[addr + 1] = "32bit_tail"
@@ -192,13 +201,8 @@ class ModbusSlaveRegisterPool:
         若 byte_order 为 None，则自动从 self.byte_orders 中获取
         """
         target_list = getattr(self, reg_type)
-        try:
-            reg1 = target_list[addr]
-            reg2 = target_list[addr + 1]
-        except IndexError:
-            raise IndexError(
-                f"32位寄存器地址 {addr}~{addr+1} 超出范围（0~{len(target_list)-1}）"
-            )
+        reg1 = target_list[addr]
+        reg2 = target_list[addr + 1]
 
         b = [(reg1 >> 8) & 0xFF, reg1 & 0xFF, (reg2 >> 8) & 0xFF, reg2 & 0xFF]
 
@@ -318,11 +322,11 @@ class RegisterLoader:
 
             original = cached_json[reg_type]
             updated = {}
-            target_list = getattr(pool, reg_type)
+            target = getattr(pool, reg_type)
 
             for addr_str, old_val in original.items():
                 addr = int(addr_str)
-                if addr < 0 or addr >= len(target_list):
+                if addr < 0 or addr >= len(target):
                     updated[addr_str] = old_val
                     continue
 
@@ -333,11 +337,11 @@ class RegisterLoader:
                             addr, v_type, reg_type
                         )
                     elif v_type == "32bit_tail":
-                        updated[addr_str] = target_list[addr]
+                        updated[addr_str] = target[addr]
                     else:
-                        updated[addr_str] = target_list[addr]
+                        updated[addr_str] = target[addr]
                 else:
-                    updated[addr_str] = target_list[addr]
+                    updated[addr_str] = target[addr]
 
             data[reg_type] = updated
 
